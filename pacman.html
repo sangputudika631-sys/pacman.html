@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Simple Pacman Game</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body {
+            margin: 0;
+            background: #222;
+            color: #fff;
+            font-family: Arial, sans-serif;
+            touch-action: none;
+        }
+        #gameContainer {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+        #gameCanvas {
+            background: #000;
+            display: block;
+            border: 4px solid #FFD700;
+            max-width: 95vw;
+            max-height: 70vh;
+            width: 100%;
+            height: auto;
+        }
+        #score {
+            font-size: 24px;
+            margin: 20px;
+        }
+        #gameOver {
+            display: none;
+            font-size: 32px;
+            color: #FF6347;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="480" height="480"></canvas>
+        <div id="score">Score: 0</div>
+        <div id="gameOver">GAME OVER! Press R to restart.</div>
+    </div>
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score');
+        const gameOverDisplay = document.getElementById('gameOver');
+        let tileSize = 24;
+        let mapRows = 20;
+        let mapCols = 20;
+        function resizeGame() {
+            // Responsive canvas and tile size
+            let w = Math.min(window.innerWidth * 0.95, window.innerHeight * 0.7);
+            canvas.width = w;
+            canvas.height = w;
+            tileSize = Math.floor(w / mapRows);
+        }
+        resizeGame();
+        window.addEventListener('resize', resizeGame);
+        let score = 0;
+        let gameOver = false;
+        // Simple map: 0 = empty, 1 = wall, 2 = dot
+        const map = [];
+        for (let r = 0; r < mapRows; r++) {
+            map[r] = [];
+            for (let c = 0; c < mapCols; c++) {
+                if (r === 0 || r === mapRows-1 || c === 0 || c === mapCols-1 || (r%2===0 && c%2===0)) {
+                    map[r][c] = 1; // wall
+                } else {
+                    map[r][c] = 2; // dot
+                }
+            }
+        }
+        // Pacman
+        let pacman = {
+            x: 1,
+            y: 1,
+            dir: 'right',
+        };
+        // Ghost
+        let ghost = {
+            x: mapCols-2,
+            y: mapRows-2,
+            dir: 'left',
+        };
+        function drawMap() {
+            for (let r = 0; r < mapRows; r++) {
+                for (let c = 0; c < mapCols; c++) {
+                    if (map[r][c] === 1) {
+                        ctx.fillStyle = '#444';
+                        ctx.fillRect(c*tileSize, r*tileSize, tileSize, tileSize);
+                    } else if (map[r][c] === 2) {
+                        ctx.fillStyle = '#FFD700';
+                        ctx.beginPath();
+                        ctx.arc(c*tileSize+tileSize/2, r*tileSize+tileSize/2, 4, 0, Math.PI*2);
+                        ctx.fill();
+                    }
+                }
+            }
+        }
+        function drawPacman() {
+            ctx.save();
+            ctx.translate(pacman.x*tileSize+tileSize/2, pacman.y*tileSize+tileSize/2);
+            let angle = 0;
+            if (pacman.dir === 'right') angle = 0;
+            if (pacman.dir === 'down') angle = Math.PI/2;
+            if (pacman.dir === 'left') angle = Math.PI;
+            if (pacman.dir === 'up') angle = -Math.PI/2;
+            ctx.rotate(angle);
+            ctx.fillStyle = '#FFFF00';
+            ctx.beginPath();
+            ctx.arc(0, 0, tileSize/2-2, 0.25*Math.PI, 1.75*Math.PI);
+            ctx.lineTo(0,0);
+            ctx.fill();
+            ctx.restore();
+        }
+        function drawGhost() {
+            ctx.save();
+            ctx.translate(ghost.x*tileSize+tileSize/2, ghost.y*tileSize+tileSize/2);
+            ctx.fillStyle = '#FF6347';
+            ctx.beginPath();
+            ctx.arc(0, 0, tileSize/2-2, Math.PI, 0);
+            ctx.lineTo(tileSize/2-2, tileSize/2-2);
+            ctx.lineTo(-tileSize/2+2, tileSize/2-2);
+            ctx.closePath();
+            ctx.fill();
+            // Eyes
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(-6, -2, 4, 0, Math.PI*2);
+            ctx.arc(6, -2, 4, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(-6, -2, 2, 0, Math.PI*2);
+            ctx.arc(6, -2, 2, 0, Math.PI*2);
+            ctx.fill();
+            ctx.restore();
+        }
+        function movePacman() {
+            let dx = 0, dy = 0;
+            if (pacman.dir === 'right') dx = 1;
+            if (pacman.dir === 'left') dx = -1;
+            if (pacman.dir === 'up') dy = -1;
+            if (pacman.dir === 'down') dy = 1;
+            let nx = pacman.x + dx;
+            let ny = pacman.y + dy;
+            if (map[ny][nx] !== 1) {
+                pacman.x = nx;
+                pacman.y = ny;
+            }
+            // Eat dot
+            if (map[pacman.y][pacman.x] === 2) {
+                map[pacman.y][pacman.x] = 0;
+                score += 10;
+            }
+        }
+        function moveGhost() {
+            // Simple random movement
+            let dirs = ['right','left','up','down'];
+            let validDirs = [];
+            for (let d of dirs) {
+                let dx=0,dy=0;
+                if (d==='right') dx=1;
+                if (d==='left') dx=-1;
+                if (d==='up') dy=-1;
+                if (d==='down') dy=1;
+                let nx = ghost.x+dx;
+                let ny = ghost.y+dy;
+                if (map[ny][nx]!==1) validDirs.push(d);
+            }
+            if (validDirs.length>0) {
+                ghost.dir = validDirs[Math.floor(Math.random()*validDirs.length)];
+            }
+            let dx=0,dy=0;
+            if (ghost.dir==='right') dx=1;
+            if (ghost.dir==='left') dx=-1;
+            if (ghost.dir==='up') dy=-1;
+            if (ghost.dir==='down') dy=1;
+            let nx = ghost.x+dx;
+            let ny = ghost.y+dy;
+            if (map[ny][nx]!==1) {
+                ghost.x=nx;
+                ghost.y=ny;
+            }
+        }
+        function checkCollision() {
+            if (pacman.x===ghost.x && pacman.y===ghost.y) {
+                gameOver = true;
+                gameOverDisplay.style.display = 'block';
+            }
+        }
+        function draw() {
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            drawMap();
+            drawPacman();
+            drawGhost();
+            scoreDisplay.textContent = 'Score: '+score;
+        }
+        function gameLoop() {
+            if (!gameOver) {
+                movePacman();
+                moveGhost();
+                checkCollision();
+                draw();
+            }
+            requestAnimationFrame(gameLoop);
+        }
+        document.addEventListener('keydown', (e) => {
+            if (e.key==='ArrowRight') pacman.dir='right';
+            if (e.key==='ArrowLeft') pacman.dir='left';
+            if (e.key==='ArrowUp') pacman.dir='up';
+            if (e.key==='ArrowDown') pacman.dir='down';
+            if (e.key==='r' && gameOver) {
+                // Restart
+                for (let r = 0; r < mapRows; r++) {
+                    for (let c = 0; c < mapCols; c++) {
+                        if (map[r][c]!==1) map[r][c]=2;
+                    }
+                }
+                pacman.x=1; pacman.y=1; pacman.dir='right';
+                ghost.x=mapCols-2; ghost.y=mapRows-2; ghost.dir='left';
+                score=0; gameOver=false;
+                gameOverDisplay.style.display = 'none';
+            }
+        });
+        // Touch controls for mobile
+        let touchStartX = 0, touchStartY = 0;
+        canvas.addEventListener('touchstart', function(e) {
+            if (e.touches.length === 1) {
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+            }
+        });
+        canvas.addEventListener('touchend', function(e) {
+            if (e.changedTouches.length === 1) {
+                let dx = e.changedTouches[0].clientX - touchStartX;
+                let dy = e.changedTouches[0].clientY - touchStartY;
+                if (Math.abs(dx) > Math.abs(dy)) {
+                    if (dx > 20) pacman.dir = 'right';
+                    else if (dx < -20) pacman.dir = 'left';
+                } else {
+                    if (dy > 20) pacman.dir = 'down';
+                    else if (dy < -20) pacman.dir = 'up';
+                }
+            }
+        });
+        draw();
+        gameLoop();
+    </script>
+</body>
+</html>
